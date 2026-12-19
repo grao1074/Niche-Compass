@@ -27,7 +27,8 @@ import {
 } from 'lucide-react'
 import { LAST_RESEARCHED, niches, programs, RESEARCH_VERSION } from './data'
 import { rankNiches, SCORE_WEIGHTS, toggleComparison } from './scoring'
-import { defaultAssessment, loadState, parseViewFromHash, saveState, type View } from './state'
+import { defaultAssessment, loadState, saveState, type View } from './state'
+import { applyHead, faqs, NAV_VIEWS, pageFromPath, pages, pathFor, type PageId } from './seo'
 import type { Assessment, Category, Platform, RankedNiche, RiskComfort } from './types'
 
 const categoryIcon = { relationships: HeartHandshake, health: Activity, wealth: BriefcaseBusiness }
@@ -37,20 +38,58 @@ const categoryLabel: Record<Category, string> = {
   wealth: 'Wealth'
 }
 const platformIcon = { youtube: MonitorPlay, instagram: Camera, linkedin: Network }
+const platformLabel: Record<Platform, string> = {
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  linkedin: 'LinkedIn'
+}
 const riskLabel: Record<RiskComfort, string> = {
   low: 'Lower risk',
   medium: 'Balanced',
   high: 'Higher risk'
 }
 
-function Brand({ onHome }: { onHome: () => void }) {
+/** A real link to a page that the app handles without a full reload. */
+function RouteLink({
+  to,
+  onNavigate,
+  className,
+  children,
+  ...rest
+}: {
+  to: View
+  onNavigate: (view: View) => void
+  className?: string
+  children: React.ReactNode
+  'aria-label'?: string
+  'aria-current'?: 'page' | undefined
+}) {
   return (
-    <button type="button" className="brand" onClick={onHome} aria-label="Niche Compass home">
+    <a
+      href={pathFor(to)}
+      className={className}
+      onClick={event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return
+        }
+        event.preventDefault()
+        onNavigate(to)
+      }}
+      {...rest}
+    >
+      {children}
+    </a>
+  )
+}
+
+function Brand({ onNavigate }: { onNavigate: (view: View) => void }) {
+  return (
+    <RouteLink to="assessment" onNavigate={onNavigate} className="brand" aria-label="Niche Compass home">
       <span className="brand-mark">
-        <Compass />
+        <Compass aria-hidden="true" />
       </span>
       <span>Niche Compass</span>
-    </button>
+    </RouteLink>
   )
 }
 
@@ -59,7 +98,7 @@ function Header({
   comparisonCount,
   setView
 }: {
-  view: View
+  view: PageId
   comparisonCount: number
   setView: (view: View) => void
 }) {
@@ -71,41 +110,26 @@ function Header({
 
   return (
     <header className={`header ${menuOpen ? 'menu-open' : ''}`}>
-      <Brand onHome={() => navigate('assessment')} />
+      <Brand onNavigate={navigate} />
       <nav aria-label="Main navigation">
-        <button
-          type="button"
-          className={view === 'assessment' ? 'active' : ''}
-          onClick={() => navigate('assessment')}
-        >
-          Explore
-        </button>
-        <button
-          type="button"
-          className={view === 'results' ? 'active' : ''}
-          onClick={() => navigate('results')}
-        >
-          Matches
-        </button>
-        <button
-          type="button"
-          className={view === 'compare' ? 'active' : ''}
-          onClick={() => navigate('compare')}
-        >
-          Compare
-          {comparisonCount > 0 ? <span className="nav-badge">{comparisonCount}</span> : null}
-        </button>
-        <button
-          type="button"
-          className={view === 'methodology' ? 'active' : ''}
-          onClick={() => navigate('methodology')}
-        >
-          Methodology
-        </button>
+        {NAV_VIEWS.map(item => (
+          <RouteLink
+            key={item}
+            to={item}
+            onNavigate={navigate}
+            className={`${view === item ? 'active' : ''} ${item === 'assessment' ? 'nav-mobile-only' : ''}`.trim()}
+            aria-current={view === item ? 'page' : undefined}
+          >
+            {pages[item].label}
+            {item === 'compare' && comparisonCount > 0 ? (
+              <span className="nav-badge">{comparisonCount}</span>
+            ) : null}
+          </RouteLink>
+        ))}
       </nav>
-      <button type="button" className="header-action" onClick={() => navigate('assessment')}>
-        <RefreshCw /> <span>Start assessment</span>
-      </button>
+      <RouteLink to="assessment" onNavigate={navigate} className="header-action">
+        <RefreshCw aria-hidden="true" /> <span>Start assessment</span>
+      </RouteLink>
       <button
         type="button"
         className="mobile-menu"
@@ -122,34 +146,22 @@ function Header({
 function Stepper({ current, onNavigate }: { current: number; onNavigate: (view: View) => void }) {
   return (
     <div className="stepper" aria-label={`Step ${current} of 3`}>
-      <button
-        type="button"
-        className={current >= 1 ? 'on' : ''}
-        onClick={() => onNavigate('assessment')}
-      >
+      <RouteLink to="assessment" onNavigate={onNavigate} className={current >= 1 ? 'on' : ''}>
         <b>1</b> Assessment
-      </button>
+      </RouteLink>
       <i aria-hidden="true" />
-      <button
-        type="button"
-        className={current >= 2 ? 'on' : ''}
-        onClick={() => onNavigate('results')}
-      >
+      <RouteLink to="results" onNavigate={onNavigate} className={current >= 2 ? 'on' : ''}>
         <b>2</b> Your matches
-      </button>
+      </RouteLink>
       <i aria-hidden="true" />
-      <button
-        type="button"
-        className={current >= 3 ? 'on' : ''}
-        onClick={() => onNavigate('compare')}
-      >
+      <RouteLink to="compare" onNavigate={onNavigate} className={current >= 3 ? 'on' : ''}>
         <b>3</b> Compare
-      </button>
+      </RouteLink>
     </div>
   )
 }
 
-function ScoreRail({ onMethodology }: { onMethodology: () => void }) {
+function ScoreRail({ onNavigate }: { onNavigate: (view: View) => void }) {
   const scores = [
     ['Fit', '25%', 'Your experience, formats and platforms.'],
     ['Demand', '25%', 'Durable audience interest and need.'],
@@ -180,9 +192,9 @@ function ScoreRail({ onMethodology }: { onMethodology: () => void }) {
           <span>Updated {LAST_RESEARCHED}</span>
         </div>
       </div>
-      <button type="button" className="text-link" onClick={onMethodology}>
-        View full methodology <ArrowRight />
-      </button>
+      <RouteLink to="methodology" onNavigate={onNavigate} className="text-link">
+        View full methodology <ArrowRight aria-hidden="true" />
+      </RouteLink>
       <div className="warning">
         <Info />
         <div>
@@ -263,7 +275,7 @@ function AssessmentView({
           <div className="question-label">
             <Sparkles />
             <div>
-              <b>1. Choose your primary category</b>
+              <h2 className="question-title">1. Choose your primary category</h2>
               <p>Pick the area you most enjoy and know.</p>
             </div>
           </div>
@@ -289,7 +301,7 @@ function AssessmentView({
           <div className="question-label">
             <Users />
             <div>
-              <b>2. Your relevant experience</b>
+              <h2 className="question-title">2. Your relevant experience</h2>
               <p>Choose the level you can demonstrate.</p>
             </div>
           </div>
@@ -318,7 +330,7 @@ function AssessmentView({
           <div className="question-label">
             <MonitorPlay />
             <div>
-              <b>3. Preferred platforms</b>
+              <h2 className="question-title">3. Preferred platforms</h2>
               <p>Choose at least one place you will create consistently.</p>
             </div>
           </div>
@@ -333,7 +345,7 @@ function AssessmentView({
                   onClick={value => toggleArray('platforms', value)}
                 >
                   <Icon />
-                  {platform[0].toUpperCase() + platform.slice(1)}
+                  {platformLabel[platform]}
                 </Toggle>
               )
             })}
@@ -344,7 +356,7 @@ function AssessmentView({
           <div className="question-label">
             <BookOpen />
             <div>
-              <b>4. Content formats you enjoy</b>
+              <h2 className="question-title">4. Content formats you enjoy</h2>
               <p>Select at least one format you can sustain.</p>
             </div>
           </div>
@@ -374,14 +386,14 @@ function AssessmentView({
           <div className="question-label">
             <ShieldCheck />
             <div>
-              <b>5. Your comfort with sensitive topics</b>
+              <h2 className="question-title">5. Your comfort with sensitive topics</h2>
               <p>We will adjust higher-risk recommendations.</p>
             </div>
           </div>
           <div className="risk-control">
             <div>
-              <span>Lower risk</span>
-              <span>Higher risk</span>
+              <span>Safer topics</span>
+              <span>Sensitive topics</span>
             </div>
             <input
               aria-label="Risk comfort"
@@ -412,7 +424,7 @@ function AssessmentView({
           </span>
         </div>
       </section>
-      <ScoreRail onMethodology={() => onNavigate('methodology')} />
+      <ScoreRail onNavigate={onNavigate} />
     </main>
   )
 }
@@ -422,7 +434,7 @@ function PlatformIcons({ platforms }: { platforms: Platform[] }) {
     <span className="platform-icons">
       {platforms.map(platform => {
         const Icon = platformIcon[platform]
-        return <Icon key={platform} aria-label={platform} />
+        return <Icon key={platform} aria-label={platformLabel[platform]} />
       })}
     </span>
   )
@@ -552,9 +564,9 @@ function ResultsView({
               />
             </label>
           </div>
-          <button type="button" className="method-link" onClick={() => onNavigate('methodology')}>
-            <Info /> How scores work
-          </button>
+          <RouteLink to="methodology" onNavigate={onNavigate} className="method-link">
+            <Info aria-hidden="true" /> How scores work
+          </RouteLink>
         </div>
 
         {visible.length === 0 ? (
@@ -689,7 +701,7 @@ function ResultsView({
                     <div key={platform}>
                       <strong>
                         <Icon />
-                        {platform[0].toUpperCase() + platform.slice(1)}
+                        {platformLabel[platform]}
                       </strong>
                       <ul>
                         {activeSelected.contentAngles[platform].slice(0, 3).map(item => (
@@ -889,9 +901,9 @@ function CompareView({
 
   return (
     <main className="simple-page">
-      <button type="button" className="back" onClick={() => setView('results')}>
-        <ArrowLeft /> Back to results
-      </button>
+      <RouteLink to="results" onNavigate={setView} className="back">
+        <ArrowLeft aria-hidden="true" /> Back to results
+      </RouteLink>
       <Stepper current={3} onNavigate={setView} />
       <h1>Compare your strongest options</h1>
       <p>
@@ -908,9 +920,9 @@ function CompareView({
               ? `You currently have "${chosen[0].name}" selected. Pick at least one more niche to compare side by side.`
               : 'Return to your matches and select two or three options.'}
           </p>
-          <button type="button" className="primary" onClick={() => setView('results')}>
+          <RouteLink to="results" onNavigate={setView} className="primary">
             Choose niches
-          </button>
+          </RouteLink>
         </div>
       ) : (
         <div className="compare-table-wrap">
@@ -1011,6 +1023,30 @@ function CompareView({
           </table>
         </div>
       )}
+
+      <section className="compare-guide">
+        <h2>How to read the comparison</h2>
+        <p>
+          Every niche is measured on the same five dimensions, each scored out of ten, so you can
+          see the trade-offs behind each overall score.
+        </p>
+        <dl>
+          <dt>Creator fit</dt>
+          <dd>How well the niche suits your experience, preferred formats and platforms.</dd>
+          <dt>Demand</dt>
+          <dd>How durable the audience&rsquo;s interest and need are.</dd>
+          <dt>Competition opportunity</dt>
+          <dd>How much room there is for a credible, differentiated point of view.</dd>
+          <dt>Monetisation breadth</dt>
+          <dd>How many suitable revenue paths the niche supports.</dd>
+          <dt>Safety</dt>
+          <dd>Claims, regulation and credibility risks you would need to manage.</dd>
+        </dl>
+        <p>
+          A close overall score is a prompt to look at audience and core problem: pick the niche
+          whose people you understand and can keep helping for years.
+        </p>
+      </section>
     </main>
   )
 }
@@ -1025,9 +1061,10 @@ function MethodologyView({
   const backTarget = returnView === 'results' ? 'results' : 'assessment'
   return (
     <main className="simple-page methodology">
-      <button type="button" className="back" onClick={() => setView(backTarget)}>
-        <ArrowLeft /> {backTarget === 'results' ? 'Back to results' : 'Back to assessment'}
-      </button>
+      <RouteLink to={backTarget} onNavigate={setView} className="back">
+        <ArrowLeft aria-hidden="true" />{' '}
+        {backTarget === 'results' ? 'Back to results' : 'Back to assessment'}
+      </RouteLink>
       <h1>How Niche Compass works</h1>
       <p>
         Niche Compass is a structured starting point for creator research. It combines your answers
@@ -1086,14 +1123,41 @@ function MethodologyView({
             </a>
           </div>
         </section>
+        <section className="faq">
+          <h2>Frequently asked questions</h2>
+          {faqs.map(item => (
+            <div key={item.q}>
+              <h3>{item.q}</h3>
+              <p>{item.a}</p>
+            </div>
+          ))}
+        </section>
       </div>
     </main>
   )
 }
 
-export default function App() {
+function NotFoundView({ setView }: { setView: (view: View) => void }) {
+  return (
+    <main className="simple-page">
+      <h1>Page not found</h1>
+      <p>That page doesn&rsquo;t exist or has moved. Try one of these instead:</p>
+      <ul className="notfound-links">
+        {NAV_VIEWS.map(item => (
+          <li key={item}>
+            <RouteLink to={item} onNavigate={setView}>
+              {pages[item].label}
+            </RouteLink>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
+
+export default function App({ initialPage }: { initialPage: PageId }) {
   const initial = useMemo(loadState, [])
-  const [view, setView] = useState<View>(() => parseViewFromHash(location.hash))
+  const [view, setView] = useState<PageId>(initialPage)
   const [returnView, setReturnView] = useState<View>('assessment')
   const [assessment, setAssessmentState] = useState<Assessment>(initial.assessment)
   const [comparisons, setComparisonsState] = useState<string[]>(initial.comparisons)
@@ -1102,12 +1166,14 @@ export default function App() {
   const selected = ranked.find(niche => niche.id === selectedId) ?? ranked[0]
 
   useEffect(() => {
-    const onHashChange = () => {
-      setView(parseViewFromHash(location.hash))
-    }
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    const onPopState = () => setView(pageFromPath(location.pathname))
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
   }, [])
+
+  useEffect(() => {
+    applyHead(view)
+  }, [view])
 
   const setAssessment = (next: Assessment) => {
     setAssessmentState(next)
@@ -1125,12 +1191,12 @@ export default function App() {
   }
 
   const navigate = (next: View) => {
-    if (next === 'methodology' && view !== 'methodology') {
+    if (next === 'methodology' && view !== 'methodology' && view !== 'notfound') {
       setReturnView(view)
     }
     setView(next)
-    if (location.hash !== `#${next}`) {
-      location.hash = next
+    if (location.pathname !== pathFor(next)) {
+      history.pushState(null, '', pathFor(next))
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -1171,8 +1237,16 @@ export default function App() {
       {view === 'methodology' ? (
         <MethodologyView returnView={returnView} setView={navigate} />
       ) : null}
+      {view === 'notfound' ? <NotFoundView setView={navigate} /> : null}
       <footer>
         <span>Niche Compass</span>
+        <nav aria-label="Footer navigation" className="footer-nav">
+          {NAV_VIEWS.map(item => (
+            <RouteLink key={item} to={item} onNavigate={navigate}>
+              {pages[item].label}
+            </RouteLink>
+          ))}
+        </nav>
         <span>Educational decision support · Research snapshot {RESEARCH_VERSION}</span>
         <span>No account. No personal data collection.</span>
       </footer>

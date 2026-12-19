@@ -87,3 +87,29 @@ describe('state & routing helpers', () => {
     ])
   })
 })
+
+describe('page routing', () => {
+  it('maps real URLs to pages and unknown URLs to not found', async () => {
+    const { pageFromPath, pathFor } = await import('./seo')
+    expect(pageFromPath('/Niche-Compass/')).toBe('assessment')
+    expect(pageFromPath('/Niche-Compass')).toBe('assessment')
+    expect(pageFromPath('/Niche-Compass/index.html')).toBe('assessment')
+    expect(pageFromPath('/Niche-Compass/matches/')).toBe('results')
+    expect(pageFromPath('/Niche-Compass/matches')).toBe('results')
+    expect(pageFromPath('/Niche-Compass/compare/index.html')).toBe('compare')
+    expect(pageFromPath('/Niche-Compass/methodology/')).toBe('methodology')
+    expect(pageFromPath('/Niche-Compass/nope/')).toBe('notfound')
+    expect(pageFromPath('/elsewhere/')).toBe('notfound')
+    expect(pathFor('results')).toBe('/Niche-Compass/matches/')
+  })
+
+  it('gives every page a unique title and description within search-result limits', async () => {
+    const { pages, NAV_VIEWS } = await import('./seo')
+    const titles = NAV_VIEWS.map(v => pages[v].title)
+    const descriptions = NAV_VIEWS.map(v => pages[v].description)
+    expect(new Set(titles).size).toBe(titles.length)
+    expect(new Set(descriptions).size).toBe(descriptions.length)
+    titles.forEach(t => expect(t.length).toBeLessThanOrEqual(65))
+    descriptions.forEach(d => expect(d.length).toBeLessThanOrEqual(165))
+  })
+})
